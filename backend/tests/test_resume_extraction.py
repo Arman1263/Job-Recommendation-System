@@ -5,7 +5,7 @@ from app.services.resume_service import extract_resume_text
 
 
 def test_docx_extraction():
-    test_file = Path("backend/tests/sample_resume.docx")
+    test_file = Path(__file__).with_name("sample_resume.docx")
 
     document = Document()
     document.add_paragraph("Arman Shikalgar")

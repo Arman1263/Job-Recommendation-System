@@ -12,7 +12,5 @@ PyMuPDF
 python-docx
 scikit-learn
 numpy
-spacy
-sentence-transformers
 pytest
 httpx

@@ -85,6 +85,7 @@ def get_ranked_candidates(
 )
 def match_job(
     job_id: UUID,
+    resume_id: UUID | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_role("candidate"))
 ):
@@ -101,5 +102,6 @@ def match_job(
     return generate_match(
         db=db,
         candidate=candidate,
-        job_id=job_id
+        job_id=job_id,
+        resume_id=resume_id
     )

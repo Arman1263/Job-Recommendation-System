@@ -35,6 +35,8 @@ Thumbs.db
 # Testing
 .coverage
 htmlcov/
+test-results/
+playwright-report/
 
 .env
 *.env

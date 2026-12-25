@@ -11,12 +11,6 @@ interface ProtectedRouteProps {
 
 function ProtectedRoute({ allowedRole }: ProtectedRouteProps) {
   const { user, loading } = useAuth();
-  console.log("ProtectedRoute:", {
-  currentPath: window.location.pathname,
-  userRole: user?.role,
-  allowedRole,
-  loading,
-});
 
   if (loading) {
     return (

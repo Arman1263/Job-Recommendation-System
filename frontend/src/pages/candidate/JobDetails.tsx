@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 
@@ -11,8 +11,11 @@ import {
   CircularProgress,
   Container,
   Divider,
+  LinearProgress,
+  MenuItem,
   Paper,
   Stack,
+  TextField,
   Typography,
 } from "@mui/material";
 
@@ -21,11 +24,17 @@ import LocationOnOutlined from "@mui/icons-material/LocationOnOutlined";
 import WorkOutlineOutlined from "@mui/icons-material/WorkOutlineOutlined";
 import CheckOutlined from "@mui/icons-material/CheckOutlined";
 
-import { getJobById, type Job } from "../../services/jobService";
+import { getJobById, getSavedJobs, saveJob, unsaveJob, type Job } from "../../services/jobService";
 import {
   applyForJob,
   getMyApplications,
 } from "../../services/applicationService";
+import { generateMatch } from "../../services/matchingService";
+import {
+  getResumes,
+  uploadResume,
+  type Resume,
+} from "../../services/profileService";
 
 function JobDetails() {
   const { jobId } = useParams<{ jobId: string }>();
@@ -41,6 +50,15 @@ function JobDetails() {
 
   const [applicationMessage, setApplicationMessage] = useState("");
   const [applicationError, setApplicationError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [matching, setMatching] = useState(false);
+  const [matchMessage, setMatchMessage] = useState("");
+  const [resumes, setResumes] = useState<Resume[]>([]);
+  const [selectedResumeId, setSelectedResumeId] = useState("");
+  const [loadingResumes, setLoadingResumes] = useState(true);
+  const [uploadingResume, setUploadingResume] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [resumeMessage, setResumeMessage] = useState("");
 
   useEffect(() => {
     const fetchJob = async () => {
@@ -97,6 +115,97 @@ function JobDetails() {
     void checkApplication();
   }, [jobId]);
 
+  useEffect(() => {
+    if (!jobId) return;
+    getSavedJobs()
+      .then((jobs) => setSaved(jobs.some((savedJob) => savedJob.id === jobId)))
+      .catch(() => undefined);
+  }, [jobId]);
+
+  useEffect(() => {
+    getResumes()
+      .then((items) => {
+        setResumes(items);
+        const active = items.find((item) => item.is_active);
+        setSelectedResumeId((active || items[0])?.id || "");
+      })
+      .catch(() => setApplicationError("Unable to load your resumes."))
+      .finally(() => setLoadingResumes(false));
+  }, []);
+
+  const handleResumeUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const extension = file.name.toLowerCase().split(".").pop();
+    if (!["pdf", "docx"].includes(extension || "")) {
+      setApplicationError("Only PDF and DOCX resume files are supported.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setApplicationError("Resume files must not exceed 5 MB.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size === 0) {
+      setApplicationError("Resume file cannot be empty.");
+      event.target.value = "";
+      return;
+    }
+
+    setUploadingResume(true);
+    setUploadProgress(0);
+    setResumeMessage("");
+    setApplicationError("");
+    try {
+      const uploaded = await uploadResume(file, setUploadProgress);
+      const refreshed = await getResumes();
+      setResumes(refreshed);
+      setSelectedResumeId(uploaded.resume_id);
+      setResumeMessage(`${uploaded.file_name} uploaded and selected.`);
+    } catch (error: unknown) {
+      setApplicationError(
+        axios.isAxiosError(error)
+          ? String(error.response?.data?.detail || "Resume upload failed.")
+          : "Resume upload failed."
+      );
+    } finally {
+      setUploadingResume(false);
+      event.target.value = "";
+    }
+  };
+
+  const handleSavedToggle = async () => {
+    if (!jobId) return;
+    try {
+      if (saved) await unsaveJob(jobId);
+      else await saveJob(jobId);
+      setSaved((current) => !current);
+    } catch {
+      setApplicationError("Unable to update saved jobs.");
+    }
+  };
+
+  const handleMatch = async () => {
+    if (!jobId || matching) return;
+    setMatching(true);
+    setMatchMessage("");
+    setApplicationError("");
+    try {
+      const match = await generateMatch(jobId, selectedResumeId || undefined) as { matching_score: number };
+      setMatchMessage(`Match score: ${Number(match.matching_score).toFixed(1)}%`);
+    } catch (error: unknown) {
+      setApplicationError(
+        axios.isAxiosError(error)
+          ? String(error.response?.data?.detail || "Unable to generate match.")
+          : "Unable to generate match."
+      );
+    } finally {
+      setMatching(false);
+    }
+  };
+
   // Submit application.
   const handleApply = async () => {
     if (!jobId || applying || hasApplied) return;
@@ -106,7 +215,7 @@ function JobDetails() {
     setApplicationMessage("");
 
     try {
-      await applyForJob(jobId);
+      await applyForJob(jobId, selectedResumeId || undefined);
 
       setHasApplied(true);
       setApplicationMessage(
@@ -278,6 +387,89 @@ function JobDetails() {
           </Alert>
         )}
 
+        {matchMessage && (
+          <Alert severity="success" sx={{ mb: 2 }}>
+            {matchMessage}
+          </Alert>
+        )}
+
+        {resumeMessage && (
+          <Alert severity="success" sx={{ mb: 2 }}>
+            {resumeMessage}
+          </Alert>
+        )}
+
+        <Paper variant="outlined" sx={{ p: 2.5, mb: 2 }}>
+          <Typography variant="h6" sx={{ fontWeight: 700, mb: 1 }}>
+            Resume for this application
+          </Typography>
+
+          {loadingResumes ? (
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+              <CircularProgress size={20} />
+              <Typography color="text.secondary">Loading resumes...</Typography>
+            </Box>
+          ) : resumes.length > 0 ? (
+            <TextField
+              select
+              fullWidth
+              label="Select Resume"
+              value={selectedResumeId}
+              onChange={(event) => setSelectedResumeId(event.target.value)}
+              disabled={uploadingResume || hasApplied}
+            >
+              {resumes.map((resume) => (
+                <MenuItem key={resume.id} value={resume.id}>
+                  {resume.file_name}{resume.is_active ? " (Active)" : ""}
+                </MenuItem>
+              ))}
+            </TextField>
+          ) : (
+            <Alert severity="info" sx={{ mb: 1 }}>
+              No resume has been uploaded yet. Upload one before applying.
+            </Alert>
+          )}
+
+          {selectedResumeId && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              Selected: {resumes.find((resume) => resume.id === selectedResumeId)?.file_name || "Resume"}
+            </Typography>
+          )}
+
+          {uploadingResume && (
+            <Box sx={{ mt: 2 }}>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                Uploading resume... {uploadProgress}%
+              </Typography>
+              <LinearProgress variant="determinate" value={uploadProgress} />
+            </Box>
+          )}
+
+          <Button
+            component="label"
+            variant="outlined"
+            sx={{ mt: 2 }}
+            disabled={uploadingResume || hasApplied}
+          >
+            {resumes.length > 0 ? "Replace or Upload Another" : "Upload Resume"}
+            <input
+              hidden
+              type="file"
+              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              onChange={(event) => void handleResumeUpload(event)}
+            />
+          </Button>
+        </Paper>
+
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mb: 2 }}>
+          <Button variant="outlined" onClick={() => void handleSavedToggle()}>
+            {saved ? "Remove Saved Job" : "Save Job"}
+          </Button>
+          <Button variant="outlined" disabled={matching} onClick={() => void handleMatch()}>
+            {matching ? "Calculating Match..." : "Generate AI Match"}
+          </Button>
+        </Stack>
+
         {/* Apply Button */}
         <Button
           fullWidth
@@ -286,7 +478,14 @@ function JobDetails() {
           startIcon={
             hasApplied ? <CheckOutlined  /> : undefined
           }
-          disabled={applying || checkingApplication || hasApplied}
+          disabled={
+            applying ||
+            checkingApplication ||
+            hasApplied ||
+            loadingResumes ||
+            !selectedResumeId ||
+            uploadingResume
+          }
           onClick={handleApply}
         >
           {checkingApplication

@@ -1,5 +1,6 @@
 
 import { useEffect, useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
 
 import {
   Alert,
@@ -45,6 +46,7 @@ const initialFormData = {
 };
 
 function JobManagement() {
+  const navigate = useNavigate();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -382,6 +384,14 @@ function JobManagement() {
                     disabled={updatingJobId === job.id}
                   >
                     Edit
+                  </Button>
+
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={() => navigate(`/recruiter/jobs/${job.id}/candidates`)}
+                  >
+                    Candidates
                   </Button>
 
                   {job.is_active ? (

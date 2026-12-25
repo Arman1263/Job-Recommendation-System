@@ -17,6 +17,12 @@ import JobManagement from "./pages/recruiter/JobManagement";
 import JobListings from "./pages/candidate/JobListings";
 import JobDetails from "./pages/candidate/JobDetails";
 import MyApplications from "./pages/candidate/MyApplications";
+import CandidateProfile from "./pages/candidate/CandidateProfile";
+import ResumeManagement from "./pages/candidate/ResumeManagement";
+import MatchResults from "./pages/candidate/MatchResults";
+import RecruiterApplications from "./pages/recruiter/RecruiterApplications";
+import RankedCandidates from "./pages/recruiter/RankedCandidates";
+import RecruiterProfilePage from "./pages/recruiter/RecruiterProfile";
 
 function App() {
   return (
@@ -47,6 +53,9 @@ function App() {
           path="/candidate/applications"
           element={<MyApplications />}
         />
+        <Route path="/candidate/profile" element={<CandidateProfile />} />
+        <Route path="/candidate/resumes" element={<ResumeManagement />} />
+        <Route path="/candidate/matches" element={<MatchResults />} />
       </Route>
 
       {/* Recruiter protected routes */}
@@ -60,6 +69,9 @@ function App() {
           path="/recruiter/jobs"
           element={<JobManagement />}
         />
+        <Route path="/recruiter/applications" element={<RecruiterApplications />} />
+        <Route path="/recruiter/jobs/:jobId/candidates" element={<RankedCandidates />} />
+        <Route path="/recruiter/profile" element={<RecruiterProfilePage />} />
       </Route>
 
       {/* Unknown routes */}

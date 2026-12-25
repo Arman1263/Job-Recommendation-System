@@ -91,6 +91,27 @@ function CandidateDashboard() {
       buttonLabel: "View Applications",
       path: "/candidate/applications",
     },
+    {
+      icon: <PersonOutlined color="primary" />,
+      title: "Profile & Skills",
+      description: "Update your experience, education, and professional preferences.",
+      buttonLabel: "Edit Profile",
+      path: "/candidate/profile",
+    },
+    {
+      icon: <DescriptionOutlined color="primary" />,
+      title: "Resume Management",
+      description: "Upload, activate, and remove resumes.",
+      buttonLabel: "Manage Resumes",
+      path: "/candidate/resumes",
+    },
+    {
+      icon: <AutoAwesome color="primary" />,
+      title: "AI Match Results",
+      description: "Review match scores and skills to develop.",
+      buttonLabel: "View Matches",
+      path: "/candidate/matches",
+    },
   ];
 
   return (

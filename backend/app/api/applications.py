@@ -1,7 +1,10 @@
 
 from uuid import UUID
 
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -12,7 +15,8 @@ from app.models import (
     Job,
     MatchResult,
     RecruiterProfile,
-    User
+    User,
+    Resume
 )
 from app.schemas.application import (
     ApplicationCreate,
@@ -52,7 +56,8 @@ def create_application(
     return apply_for_job(
         db=db,
         candidate=candidate,
-        job_id=application_data.job_id
+        job_id=application_data.job_id,
+        resume_id=application_data.resume_id
     )
 
 
@@ -80,7 +85,8 @@ def get_my_applications(
             Job.title,
             Job.company_name,
             Job.location,
-            MatchResult.matching_score
+            MatchResult.matching_score,
+            Resume.file_name
         )
         .join(Job, Application.job_id == Job.id)
         .outerjoin(
@@ -88,6 +94,7 @@ def get_my_applications(
             (MatchResult.candidate_id == Application.candidate_id)
             & (MatchResult.job_id == Application.job_id)
         )
+        .outerjoin(Resume, Application.resume_id == Resume.id)
         .filter(Application.candidate_id == candidate.id)
         .order_by(Application.applied_at.desc())
         .all()
@@ -104,14 +111,17 @@ def get_my_applications(
             company_name=company_name,
             job_location=job_location,
             matching_score=float(matching_score)
-            if matching_score is not None else None
+            if matching_score is not None else None,
+            resume_id=application.resume_id,
+            resume_file_name=resume_file_name
         )
         for (
             application,
             job_title,
             company_name,
             job_location,
-            matching_score
+            matching_score,
+            resume_file_name
         ) in applications
     ]
 
@@ -141,7 +151,8 @@ def get_received_applications(
             User.email,
             Job.title,
             Job.company_name,
-            MatchResult.matching_score
+            MatchResult.matching_score,
+            Resume.file_name
         )
         .join(Job, Application.job_id == Job.id)
         .join(
@@ -154,6 +165,7 @@ def get_received_applications(
             (MatchResult.candidate_id == Application.candidate_id)
             & (MatchResult.job_id == Application.job_id)
         )
+        .outerjoin(Resume, Application.resume_id == Resume.id)
         .filter(Job.recruiter_id == recruiter.id)
         .order_by(Application.applied_at.desc())
         .all()
@@ -171,7 +183,9 @@ def get_received_applications(
             job_title=job_title,
             company_name=company_name,
             matching_score=float(matching_score)
-            if matching_score is not None else None
+            if matching_score is not None else None,
+            resume_id=application.resume_id,
+            resume_file_name=resume_file_name
         )
         for (
             application,
@@ -179,9 +193,57 @@ def get_received_applications(
             email,
             job_title,
             company_name,
-            matching_score
+            matching_score,
+            resume_file_name
         ) in applications
     ]
+
+
+@router.get("/{application_id}/resume")
+def download_application_resume(
+    application_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_role("recruiter"))
+):
+    recruiter = db.query(RecruiterProfile).filter(
+        RecruiterProfile.user_id == current_user.id
+    ).first()
+    if not recruiter:
+        raise HTTPException(status_code=404, detail="Recruiter profile not found")
+
+    application = (
+        db.query(Application)
+        .join(Job, Application.job_id == Job.id)
+        .filter(
+            Application.id == application_id,
+            Job.recruiter_id == recruiter.id
+        )
+        .first()
+    )
+    if not application or not application.resume_id:
+        raise HTTPException(status_code=404, detail="Application resume not found")
+
+    resume = db.query(Resume).filter(Resume.id == application.resume_id).first()
+    if not resume:
+        raise HTTPException(status_code=404, detail="Resume not found")
+
+    storage_dir = (
+        Path(__file__).resolve().parents[2] / "storage" / "resumes"
+    ).resolve()
+    file_path = Path(resume.file_path).resolve()
+    if file_path.parent != storage_dir or not file_path.is_file():
+        raise HTTPException(status_code=404, detail="Resume file not found")
+
+    media_type = (
+        "application/pdf"
+        if file_path.suffix.lower() == ".pdf"
+        else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+    return FileResponse(
+        path=str(file_path),
+        filename=resume.file_name,
+        media_type=media_type
+    )
 
 
 @router.patch(

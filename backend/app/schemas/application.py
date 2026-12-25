@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 
 class ApplicationCreate(BaseModel):
     job_id: UUID
+    resume_id: UUID | None = None
 
 
 class ApplicationResponse(BaseModel):
@@ -16,6 +17,7 @@ class ApplicationResponse(BaseModel):
     job_id: UUID
     status: str
     applied_at: datetime
+    resume_id: UUID | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -25,6 +27,7 @@ class CandidateApplicationResponse(ApplicationResponse):
     company_name: str
     job_location: str | None = None
     matching_score: float | None = None
+    resume_file_name: str | None = None
 
 
 class ApplicationStatusUpdate(BaseModel):
@@ -44,5 +47,7 @@ class RecruiterApplicationResponse(ApplicationResponse):
     job_title: str
     company_name: str
     matching_score: float | None = None
+    resume_id: UUID | None = None
+    resume_file_name: str | None = None
 
     model_config = ConfigDict(from_attributes=True)

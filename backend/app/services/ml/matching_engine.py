@@ -1,21 +1,25 @@
 
 from functools import lru_cache
+from typing import Any
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
-from sentence_transformers import SentenceTransformer
 
 from app.services.ml.preprocessing import clean_text
 from app.services.ml.skill_extractor import extract_skills, extract_job_skills
 
 
 @lru_cache(maxsize=1)
-def get_semantic_model() -> SentenceTransformer:
+def get_semantic_model() -> Any:
     """
     Load the Sentence Transformer model only when first needed.
     Reuse the cached model for subsequent requests.
     """
-    return SentenceTransformer("all-MiniLM-L6-v2")
+    try:
+        from sentence_transformers import SentenceTransformer
+        return SentenceTransformer("all-MiniLM-L6-v2")
+    except Exception:
+        return None
 
 
 def calculate_skills_match(
@@ -97,14 +101,18 @@ def calculate_semantic_similarity(
     if not resume_text.strip() or not job_description.strip():
         return 0.0
 
-    model = get_semantic_model()
-
-    embeddings = model.encode(
-        [resume_text, job_description],
-        normalize_embeddings=True
-    )
-
-    similarity = float(embeddings[0] @ embeddings[1])
+    try:
+        model = get_semantic_model()
+        if model is None:
+            return 0.0
+        embeddings = model.encode(
+            [resume_text, job_description],
+            normalize_embeddings=True
+        )
+        similarity = float(embeddings[0] @ embeddings[1])
+    except Exception:
+        # Matching remains usable in offline/restricted environments.
+        return 0.0
 
     # Convert cosine similarity to a 0-100 scale
     score = max(0.0, min(100.0, similarity * 100))
@@ -133,7 +141,8 @@ def calculate_hybrid_score(
 def match_resume_to_job(
     resume_text: str,
     job_description: str,
-    required_skills: list[str]
+    required_skills: list[str],
+    candidate_skills: list[str] | None = None
 ) -> dict:
     """
     Complete hybrid resume-to-job matching pipeline
@@ -144,6 +153,10 @@ def match_resume_to_job(
     cleaned_job = clean_text(job_description)
 
     resume_skills = extract_skills(resume_text)
+    resume_skills = sorted(
+        set(resume_skills + (candidate_skills or [])),
+        key=str.lower
+    )
     job_skills = extract_job_skills(job_description, required_skills)
 
     tfidf_score = calculate_tfidf_similarity(

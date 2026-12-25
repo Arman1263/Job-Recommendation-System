@@ -15,6 +15,7 @@ export interface Application {
   job_id: string;
   status: ApplicationStatus;
   applied_at: string;
+  resume_id: string | null;
 }
 
 /** Extended application returned by GET /applications/my-applications */
@@ -23,6 +24,7 @@ export interface CandidateApplication extends Application {
   company_name: string;
   job_location: string | null;
   matching_score: number | null;
+  resume_file_name: string | null;
 }
 
 /** Extended application returned by GET /applications/received */
@@ -32,14 +34,18 @@ export interface RecruiterApplication extends Application {
   job_title: string;
   company_name: string;
   matching_score: number | null;
+  resume_id: string | null;
+  resume_file_name: string | null;
 }
 
 // Candidate: Apply for a job
 export const applyForJob = async (
-  jobId: string
+  jobId: string,
+  resumeId?: string
 ): Promise<Application> => {
   const response = await api.post<Application>("/applications/", {
     job_id: jobId,
+    resume_id: resumeId || null,
   });
 
   return response.data;
@@ -78,4 +84,21 @@ export const updateApplicationStatus = async (
   );
 
   return response.data;
+};
+
+export const downloadApplicationResume = async (
+  applicationId: string,
+  fileName: string
+): Promise<void> => {
+  const response = await api.get(`/applications/${applicationId}/resume`, {
+    responseType: "blob",
+  });
+  const url = window.URL.createObjectURL(response.data);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
 };

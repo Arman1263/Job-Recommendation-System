@@ -59,6 +59,9 @@ class CandidateProfile(Base):
     location: Mapped[str | None] = mapped_column(String(150))
     headline: Mapped[str | None] = mapped_column(String(255))
     skills: Mapped[list | None] = mapped_column(JSON)
+    experience: Mapped[list | None] = mapped_column(JSON)
+    education: Mapped[list | None] = mapped_column(JSON)
+    preferences: Mapped[dict | None] = mapped_column(JSON)
 
     user = relationship("User", back_populates="candidate_profile")
     resumes = relationship(
@@ -69,6 +72,10 @@ class CandidateProfile(Base):
     match_results = relationship(
         "MatchResult",
         back_populates="candidate",
+        cascade="all, delete-orphan"
+    )
+    saved_jobs = relationship(
+        "SavedJob", back_populates="candidate",
         cascade="all, delete-orphan"
     )
 
@@ -169,6 +176,10 @@ class Application(Base):
         Uuid, ForeignKey("jobs.id", ondelete="CASCADE"),
         nullable=False
     )
+    resume_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("resumes.id", ondelete="SET NULL"),
+        nullable=True
+    )
     status: Mapped[str] = mapped_column(
         String(30), default="submitted", nullable=False
     )
@@ -179,6 +190,37 @@ class Application(Base):
 
     candidate = relationship("CandidateProfile", back_populates="applications")
     job = relationship("Job", back_populates="applications")
+    resume = relationship("Resume")
+
+
+# 6B. SAVED JOB
+class SavedJob(Base):
+    __tablename__ = "saved_jobs"
+    __table_args__ = (
+        UniqueConstraint(
+            "candidate_id", "job_id",
+            name="uq_candidate_saved_job"
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, primary_key=True, default=uuid.uuid4
+    )
+    candidate_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("candidate_profiles.id", ondelete="CASCADE"),
+        nullable=False
+    )
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("jobs.id", ondelete="CASCADE"),
+        nullable=False
+    )
+    saved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+    candidate = relationship("CandidateProfile", back_populates="saved_jobs")
+    job = relationship("Job")
 
 
 # 7. MATCH RESULT

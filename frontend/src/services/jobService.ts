@@ -103,3 +103,18 @@ export const getJobById = async (
   const response = await api.get<Job>(`/jobs/${jobId}`);
   return response.data;
 };
+
+export const getSavedJobs = async (): Promise<Job[]> => {
+  const response = await api.get<Job[]>("/jobs/saved");
+  return response.data;
+};
+
+export const saveJob = async (jobId: string): Promise<{ message: string }> => {
+  const response = await api.post<{ message: string }>(`/jobs/saved/${jobId}`);
+  return response.data;
+};
+
+export const unsaveJob = async (jobId: string): Promise<{ message: string }> => {
+  const response = await api.delete<{ message: string }>(`/jobs/saved/${jobId}`);
+  return response.data;
+};

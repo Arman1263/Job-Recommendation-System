@@ -5,11 +5,9 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import require_role
-from app.models import User, Job
+from app.models import User, Job, SavedJob, CandidateProfile
 from app.schemas.job import JobCreate, JobUpdate, JobResponse
 
-from sqlalchemy import cast
-from sqlalchemy.dialects.postgresql import JSONB
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
 
@@ -57,6 +55,80 @@ def get_my_jobs(
         .order_by(Job.created_at.desc())
         .all()
     )
+
+
+@router.get("/saved")
+def get_saved_jobs(
+    current_user: User = Depends(require_role("candidate")),
+    db: Session = Depends(get_db)
+):
+    candidate = db.query(CandidateProfile).filter(
+        CandidateProfile.user_id == current_user.id
+    ).first()
+    if not candidate:
+        raise HTTPException(404, "Candidate profile not found")
+
+    rows = (
+        db.query(SavedJob, Job)
+        .join(Job, SavedJob.job_id == Job.id)
+        .filter(SavedJob.candidate_id == candidate.id, Job.is_active.is_(True))
+        .order_by(SavedJob.saved_at.desc())
+        .all()
+    )
+    return [job for _, job in rows]
+
+
+@router.post("/saved/{job_id}")
+def save_job(
+    job_id: UUID,
+    current_user: User = Depends(require_role("candidate")),
+    db: Session = Depends(get_db)
+):
+    candidate = db.query(CandidateProfile).filter(
+        CandidateProfile.user_id == current_user.id
+    ).first()
+    if not candidate:
+        raise HTTPException(404, "Candidate profile not found")
+
+    job = db.query(Job).filter(Job.id == job_id, Job.is_active.is_(True)).first()
+    if not job:
+        raise HTTPException(404, "Job not found")
+
+    existing = db.query(SavedJob).filter(
+        SavedJob.candidate_id == candidate.id,
+        SavedJob.job_id == job.id
+    ).first()
+    if existing:
+        return {"message": "Job already saved"}
+
+    saved = SavedJob(candidate_id=candidate.id, job_id=job.id)
+    db.add(saved)
+    db.commit()
+    return {"message": "Job saved successfully"}
+
+
+@router.delete("/saved/{job_id}")
+def unsave_job(
+    job_id: UUID,
+    current_user: User = Depends(require_role("candidate")),
+    db: Session = Depends(get_db)
+):
+    candidate = db.query(CandidateProfile).filter(
+        CandidateProfile.user_id == current_user.id
+    ).first()
+    if not candidate:
+        raise HTTPException(404, "Candidate profile not found")
+
+    saved = db.query(SavedJob).filter(
+        SavedJob.candidate_id == candidate.id,
+        SavedJob.job_id == job_id
+    ).first()
+    if not saved:
+        raise HTTPException(404, "Saved job not found")
+
+    db.delete(saved)
+    db.commit()
+    return {"message": "Job removed from saved jobs"}
 
 
 # UPDATE JOB
@@ -139,23 +211,25 @@ def browse_jobs(
             Job.employment_type.ilike(f"%{employment_type}%")
         )
 
-    if skill:
-        query = query.filter(
-            cast(Job.required_skills, JSONB).contains([skill])
-        )
-
     if experience_max is not None:
         query = query.filter(
             (Job.experience_required <= experience_max)
             | (Job.experience_required.is_(None))
         )
 
-    return (
-        query.order_by(Job.created_at.desc())
-        .offset(skip)
-        .limit(limit)
-        .all()
-    )
+    jobs = query.order_by(Job.created_at.desc()).all()
+
+    if skill:
+        skill_key = skill.strip().lower()
+        jobs = [
+            job for job in jobs
+            if any(
+                skill_key in str(required_skill).lower()
+                for required_skill in (job.required_skills or [])
+            )
+        ]
+
+    return jobs[skip:skip + limit]
 
 
 # GET SINGLE JOB

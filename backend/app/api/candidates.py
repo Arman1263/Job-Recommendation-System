@@ -6,10 +6,12 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.dependencies import require_role
-from app.models import User, Resume
+from app.models import User, Resume, RecruiterProfile
 from app.schemas.candidate import (
     CandidateProfileUpdate,
     CandidateProfileResponse,
+    RecruiterProfileUpdate,
+    RecruiterProfileResponse,
     ResumeResponse
 )
 
@@ -132,3 +134,36 @@ def delete_resume(
         file_path.unlink()
 
     return {"message": "Resume deleted successfully"}
+
+
+@router.get("/recruiter/me", response_model=RecruiterProfileResponse)
+def get_recruiter_profile(
+    current_user: User = Depends(require_role("recruiter")),
+    db: Session = Depends(get_db)
+):
+    profile = db.query(RecruiterProfile).filter(
+        RecruiterProfile.user_id == current_user.id
+    ).first()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Recruiter profile not found")
+    return profile
+
+
+@router.patch("/recruiter/me", response_model=RecruiterProfileResponse)
+def update_recruiter_profile(
+    data: RecruiterProfileUpdate,
+    current_user: User = Depends(require_role("recruiter")),
+    db: Session = Depends(get_db)
+):
+    profile = db.query(RecruiterProfile).filter(
+        RecruiterProfile.user_id == current_user.id
+    ).first()
+    if not profile:
+        raise HTTPException(status_code=404, detail="Recruiter profile not found")
+
+    for field, value in data.model_dump(exclude_unset=True).items():
+        setattr(profile, field, value)
+
+    db.commit()
+    db.refresh(profile)
+    return profile

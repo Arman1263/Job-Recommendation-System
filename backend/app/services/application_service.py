@@ -17,7 +17,8 @@ from app.services.matching_service import generate_match
 def apply_for_job(
     db: Session,
     candidate: CandidateProfile,
-    job_id: UUID
+    job_id: UUID,
+    resume_id: UUID | None = None
 ):
     # 1. Verify that the job exists and is active.
     job = db.query(Job).filter(
@@ -32,10 +33,20 @@ def apply_for_job(
         )
 
     # 2. Verify that the candidate has an active resume.
-    resume = db.query(Resume).filter(
-        Resume.candidate_id == candidate.id,
-        Resume.is_active.is_(True)
-    ).order_by(Resume.uploaded_at.desc()).first()
+    resume_query = db.query(Resume).filter(
+        Resume.candidate_id == candidate.id
+    )
+    if resume_id is not None:
+        resume = resume_query.filter(Resume.id == resume_id).first()
+        if not resume:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Selected resume does not belong to this candidate"
+            )
+    else:
+        resume = resume_query.filter(
+            Resume.is_active.is_(True)
+        ).order_by(Resume.uploaded_at.desc()).first()
 
     if not resume:
         raise HTTPException(
@@ -64,7 +75,8 @@ def apply_for_job(
     # 4. Create application.
     application = Application(
         candidate_id=candidate.id,
-        job_id=job.id
+        job_id=job.id,
+        resume_id=resume.id
     )
 
     db.add(application)
@@ -96,7 +108,8 @@ def apply_for_job(
         generate_match(
             db=db,
             candidate=candidate,
-            job_id=job.id
+            job_id=job.id,
+            resume_id=resume.id
         )
     except Exception:
         # Do NOT rollback here — that would silently delete the application

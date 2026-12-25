@@ -16,7 +16,8 @@ from app.services.ml.matching_engine import match_resume_to_job
 def generate_match(
     db: Session,
     candidate: CandidateProfile,
-    job_id: UUID
+    job_id: UUID,
+    resume_id: UUID | None = None
 ):
     # 1. Fetch active job
     job = db.query(Job).filter(
@@ -31,10 +32,15 @@ def generate_match(
         )
 
     # 2. Fetch candidate's active resume
-    resume = db.query(Resume).filter(
-        Resume.candidate_id == candidate.id,
-        Resume.is_active.is_(True)
-    ).order_by(Resume.uploaded_at.desc()).first()
+    resume_query = db.query(Resume).filter(
+        Resume.candidate_id == candidate.id
+    )
+    if resume_id is not None:
+        resume = resume_query.filter(Resume.id == resume_id).first()
+    else:
+        resume = resume_query.filter(
+            Resume.is_active.is_(True)
+        ).order_by(Resume.uploaded_at.desc()).first()
 
     if not resume:
         raise HTTPException(
@@ -52,7 +58,8 @@ def generate_match(
     result = match_resume_to_job(
         resume_text=resume.extracted_text,
         job_description=job.description,
-        required_skills=job.required_skills or []
+        required_skills=job.required_skills or [],
+        candidate_skills=candidate.skills or []
     )
 
     # 4. Generate skill improvement recommendations

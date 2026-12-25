@@ -108,6 +108,13 @@ function RecruiterDashboard() {
       action: () => navigate("/recruiter/jobs"),
       buttonLabel: "View Jobs",
     },
+    {
+      icon: <PeopleOutlined color="primary" />,
+      title: "Company Profile",
+      description: "Update your recruiter and company details.",
+      action: () => navigate("/recruiter/profile"),
+      buttonLabel: "Edit Profile",
+    },
   ];
 
   return (
